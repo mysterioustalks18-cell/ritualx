@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="theme-color" content="#7c6fff"/>
+<meta name="description" content="RitualX — Build Rituals. Break Limits. The ultimate habit OS."/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="RitualX"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="application-name" content="RitualX"/>
+<meta property="og:title" content="RitualX — Build Rituals. Break Limits."/>
+<meta property="og:description" content="The ultimate habit OS. Track habits, fast, train, and earn badges."/>
+<meta property="og:type" content="website"/>
+<link rel="manifest" href="/manifest.json"/>
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='40' fill='%2305050f'/><text x='90' y='125' font-size='90' text-anchor='middle'>🔥</text></svg>"/>
+<title>RitualX — Build Rituals. Break Limits.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body,#root{height:100%;background:#05050f}
+body{-webkit-font-smoothing:antialiased;font-family:'Inter',sans-serif}
+::-webkit-scrollbar{width:3px;height:3px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#252545;border-radius:3px}
+button{font-family:inherit;cursor:pointer}
+input,select,textarea{font-family:inherit}
+input[type=time]::-webkit-calendar-picker-indicator{filter:invert(1)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script>
+'use strict';
+const {useState,useEffect,useRef,useCallback,useMemo}=React;
+
+// ─── CONSTANTS ───────────────────────────────────────────────────────────────
+const SK={habits:'rx-habits-v2',log:'rx-log-v2',theme:'rx-theme-v2',
+  onboarded:'rx-onboarded-v2',fastStart:'rx-fast-v2',meals:'rx-meals-v2',
+  userName:'rx-username-v2',notifs:'rx-notifs-v2',fastsessions:'rx-fastsess-v2',
+  workoutLog:'rx-wklog-v2',workoutChecks:'rx-wkchecks-v2',pomLog:'rx-pomlog-v2'};
+
+const CATEGORIES=['Health','Mind','Body','Work','Social','Creative','Finance','Other'];
+const CAT_COLORS={Health:'#10d9a0',Mind:'#a78bfa',Body:'#f472b6',Work:'#60a5fa',Social:'#fb923c',Creative:'#fbbf24',Finance:'#34d399',Other:'#94a3b8'};
+
+const QUOTES=[
+  {text:"We are what we repeatedly do. Excellence is not an act, but a habit.",author:"Aristotle"},
+  {text:"Motivation gets you started. Habit keeps you going.",author:"Jim Ryun"},
+  {text:"You don't rise to the level of your goals, you fall to the level of your systems.",author:"James Clear"},
+  {text:"The secret of your future is hidden in your daily routine.",author:"Mike Murdock"},
+  {text:"Habits are the compound interest of self-improvement.",author:"James Clear"},
+  {text:"First forget inspiration. Habit is more dependable.",author:"Octavia Butler"},
+  {text:"Small daily improvements over time lead to stunning results.",author:"Robin Sharma"},
+  {text:"Take care of your body. It's the only place you have to live.",author:"Jim Rohn"},
+];
+
+const BADGES=[
+  {id:'spark',emoji:'⚡',label:'Spark',desc:'Complete your first habit',check:s=>s.totalDone>=1},
+  {id:'ignite',emoji:'🔥',label:'Ignite',desc:'7-day streak on any habit',check:s=>s.maxStreak>=7},
+  {id:'perfect',emoji:'⭐',label:'Perfect Day',desc:'Complete all habits in one day',check:s=>s.perfectDays>=1},
+  {id:'focused',emoji:'🎯',label:'Focused',desc:'10-day streak on any habit',check:s=>s.maxStreak>=10},
+  {id:'diverse',emoji:'🌈',label:'Diverse',desc:'Track 5+ different habits',check:s=>s.habitCount>=5},
+  {id:'fifty',emoji:'🚀',label:'Launcher',desc:'50 total completions',check:s=>s.totalDone>=50},
+  {id:'ironwill',emoji:'🏆',label:'Iron Will',desc:'30-day streak on any habit',check:s=>s.maxStreak>=30},
+  {id:'century',emoji:'💎',label:'Century',desc:'100 total completions',check:s=>s.totalDone>=100},
+  {id:'faster',emoji:'⏳',label:'Faster',desc:'Complete 7 fasting sessions',check:s=>s.fastingSessions>=7},
+  {id:'sweat',emoji:'🥊',label:'Sweat',desc:'Complete 10 workouts',check:s=>s.workoutsDone>=10},
+  {id:'flawless',emoji:'🌟',label:'Flawless',desc:'5 perfect days',check:s=>s.perfectDays>=5},
+  {id:'legend',emoji:'👑',label:'Legend',desc:'365-day streak',check:s=>s.maxStreak>=365},
+];
+
+const FASTING_PRESETS=[
+  {label:'12:12',hours:12,desc:'Beginner'},
+  {label:'14:10',hours:14,desc:'Moderate'},
+  {label:'16:8',hours:16,desc:'Popular'},
+  {label:'18:6',hours:18,desc:'Advanced'},
+  {label:'OMAD',hours:23,desc:'Expert'},
+];
+
+const WORKOUTS={
+  0:[{name:'Full Body Blast',duration:'45 min',level:'Intermediate',exercises:['Squats 4×12','Push-ups 3×15','Deadlifts 3×10','Pull-ups 3×8','Plank 3×60s']}],
+  1:[{name:'Push Day',duration:'50 min',level:'Intermediate',exercises:['Bench Press 4×8','Overhead Press 3×10','Tricep Dips 3×12','Lateral Raises 3×15','Push-ups to failure']}],
+  2:[{name:'Pull Day',duration:'50 min',level:'Intermediate',exercises:['Pull-ups 4×8','Barbell Rows 4×10','Bicep Curls 3×12','Face Pulls 3×15','Hammer Curls 3×12']}],
+  3:[{name:'Leg Day',duration:'55 min',level:'Hard',exercises:['Squats 5×5','Romanian Deadlift 4×10','Leg Press 3×12','Lunges 3×12','Calf Raises 4×20']}],
+  4:[{name:'Cardio Day',duration:'40 min',level:'Moderate',exercises:['5 min warm-up','20 min steady jog','5×100m sprints','Cool-down 5 min','Stretch 5 min']}],
+  5:[{name:'Power Saturday',duration:'60 min',level:'Hard',exercises:['Deadlifts 5×5','Squats 4×8','Bench Press 4×8','OHP 3×10','Pull-ups 3×max']}],
+  6:[{name:'Active Rest',duration:'20 min',level:'Easy',exercises:['Gentle walk 15 min','Full body stretch','Breathing exercises','Gratitude journaling','Foam rolling']}],
+};
+
+const MEAL_TYPES=['Breakfast','Lunch','Dinner','Snack','Pre-workout','Post-workout'];
+const EMOJIS=['💧','🏃','📖','🧘','🌿','🎯','✍️','🍎','😴','🎸','🧠','💪','🌞','🚴','🧹','💊','🥗','🎨','🧩','☕','🏋️','📝','🌙','🌱','🥤'];
+const PALETTE=['#10d9a0','#60a5fa','#f472b6','#fbbf24','#a78bfa','#fb923c','#34d399','#e11d48','#38bdf8','#c084fc'];
+
+const DEFAULT_HABITS=[
+  {id:1,name:'Drink 2L Water',emoji:'💧',color:'#60a5fa',category:'Health',reminderTime:'08:00'},
+  {id:2,name:'Exercise',emoji:'🏃',color:'#10d9a0',category:'Body',reminderTime:'07:00'},
+  {id:3,name:'Read 30 mins',emoji:'📖',color:'#fbbf24',category:'Mind',reminderTime:'21:00'},
+  {id:4,name:'Meditate',emoji:'🧘',color:'#a78bfa',category:'Mind',reminderTime:'06:30'},
+];
+
+const THEMES={
+  dark:{bg:'#05050f',surface:'#0d0d1f',card:'#111128',border:'#1e1e3f',text:'#f0eeff',muted:'#5a5a7a',accent:'#7c6fff',accentGlow:'rgba(124,111,255,0.25)',green:'#10d9a0',pink:'#f472b6',cardGrad:'linear-gradient(135deg,#111128,#171730)',inputBg:'#0a0a1a'},
+  light:{bg:'#f5f4ff',surface:'#ffffff',card:'#ffffff',border:'#e8e6ff',text:'#0d0d1f',muted:'#7070a0',accent:'#6366f1',accentGlow:'rgba(99,102,241,0.2)',green:'#059669',pink:'#db2777',cardGrad:'linear-gradient(135deg,#ffffff,#f8f7ff)',inputBg:'#f0eeff'},
+};
+
+const STARTER_HABITS=[
+  {emoji:'💧',name:'Drink 2L Water',color:'#60a5fa',category:'Health',reminderTime:'08:00'},
+  {emoji:'🏃',name:'Exercise',color:'#10d9a0',category:'Body',reminderTime:'07:00'},
+  {emoji:'📖',name:'Read 30 mins',color:'#fbbf24',category:'Mind',reminderTime:'21:00'},
+  {emoji:'🧘',name:'Meditate',color:'#a78bfa',category:'Mind',reminderTime:'06:30'},
+  {emoji:'😴',name:'Sleep 8 hrs',color:'#f472b6',category:'Health',reminderTime:'22:00'},
+  {emoji:'✍️',name:'Journal',color:'#34d399',category:'Mind',reminderTime:'20:00'},
+  {emoji:'🥗',name:'Eat Clean',color:'#4ade80',category:'Health',reminderTime:'12:00'},
+  {emoji:'🧠',name:'Learn Something',color:'#c084fc',category:'Mind',reminderTime:'19:00'},
+];
+
+// ─── UTILS ───────────────────────────────────────────────────────────────────
+const todayKey=()=>new Date().toISOString().split('T')[0];
+const safeGet=k=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch{return null;}};
+const safeSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
+
+function getStreak(log,id){
+  let s=0;const t=new Date();
+  for(let i=0;i<730;i++){
+    const d=new Date(t);d.setDate(t.getDate()-i);
+    const k=d.toISOString().split('T')[0];
+    if(log[k]&&log[k][id])s++;else if(i>0)break;
+  }
+  return s;
+}
+
+function getLast30(){
+  return Array.from({length:30},(_,i)=>{
+    const d=new Date();d.setDate(d.getDate()-(29-i));
+    return{key:d.toISOString().split('T')[0],d};
+  });
+}
+
+function getLast7(){
+  return Array.from({length:7},(_,i)=>{
+    const d=new Date();d.setDate(d.getDate()-(6-i));
+    return d.toISOString().split('T')[0];
+  });
+}
+
+function getCalDays(y,m){
+  const first=new Date(y,m,1),last=new Date(y,m+1,0),days=[];
+  for(let i=0;i<first.getDay();i++)days.push(null);
+  for(let i=1;i<=last.getDate();i++){
+    const d=new Date(y,m,i);days.push({key:d.toISOString().split('T')[0],num:i});
+  }
+  return days;
+}
+
+function computeStats(habits,log){
+  const days=getLast30();let totalDone=0,perfectDays=0,maxStreak=0;
+  days.forEach(({key})=>{
+    const c=habits.filter(h=>log[key]&&log[key][h.id]).length;
+    totalDone+=c;
+    if(habits.length>0&&c===habits.length)perfectDays++;
+  });
+  habits.forEach(h=>{const s=getStreak(log,h.id);if(s>maxStreak)maxStreak=s;});
+  const fastingSessions=Object.keys(safeGet(SK.fastsessions)||{}).length;
+  const workoutsDone=Object.values(log||{}).filter(d=>d&&d.__workout).length;
+  return{totalDone,maxStreak,perfectDays,habitCount:habits.length,fastingSessions,workoutsDone};
+}
+
+function fmtElapsed(ms){
+  const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;
+  return`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+}
+
+function exportCSV(habits,log){
+  const days=getLast30().map(d=>d.key);
+  const header=['Date',...habits.map(h=>h.name)].join(',');
+  const rows=days.map(k=>[k,...habits.map(h=>log[k]&&log[k][h.id]?'1':'0')].join(','));
+  const blob=new Blob([[header,...rows].join('\n')],{type:'text/csv'});
+  const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(blob),download:'ritualx-export.csv'});
+  a.click();URL.revokeObjectURL(a.href);
+}
+
+const getGreeting=()=>{const h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening';};
+
+// ─── HOOKS ───────────────────────────────────────────────────────────────────
+function useStorage(key,def){
+  const[state,set]=useState(()=>{const v=safeGet(key);return v!==null?v:def;});
+  useEffect(()=>{safeSet(key,state);},[key,state]);
+  return[state,set];
+}
+
+function useToast(){
+  const[toast,setToast]=useState(null);
+  const timer=useRef(null);
+  const show=useCallback((msg,emoji='✦',type='default')=>{
+    if(timer.current)clearTimeout(timer.current);
+    setToast({msg,emoji,type});
+    timer.current=setTimeout(()=>setToast(null),2800);
+  },[]);
+  return{toast,showToast:show};
+}
+
+// ─── GLOBAL STYLES ────────────────────────────────────────────────────────────
+const GS=`
+@keyframes rxPop{from{opacity:0;transform:translateX(-50%) translateY(-14px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+@keyframes rxPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}
+@keyframes rxFadeIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+`;
+
+// ─── SHARED STYLE HELPERS ─────────────────────────────────────────────────────
+const card=T=>({background:T.cardGrad,border:`1px solid ${T.border}`,borderRadius:20});
+const btn=(bg,color='#fff',extra={})=>({padding:'11px 20px',borderRadius:12,background:bg,border:'none',color,fontWeight:700,fontSize:13,cursor:'pointer',transition:'all .18s',...extra});
+const inp=T=>({width:'100%',background:T.inputBg,border:`1px solid ${T.border}`,borderRadius:12,padding:'10px 13px',fontSize:13,color:T.text,outline:'none',fontFamily:'Inter,sans-serif',boxSizing:'border-box'});
+
+// ─── TOAST ───────────────────────────────────────────────────────────────────
+function Toast({toast,T}){
+  if(!toast)return null;
+  const bg=toast.type==='success'?`linear-gradient(135deg,${T.green},#059669)`:toast.type==='warn'?'linear-gradient(135deg,#f59e0b,#d97706)':`linear-gradient(135deg,${T.accent},#a78bfa)`;
+  return React.createElement('div',{style:{position:'fixed',top:20,left:'50%',transform:'translateX(-50%)',zIndex:9999,background:bg,color:'#fff',padding:'10px 22px',borderRadius:40,fontSize:13,fontFamily:"'Syne',sans-serif",fontWeight:700,boxShadow:'0 8px 40px rgba(0,0,0,.4)',whiteSpace:'nowrap',animation:'rxPop .3s ease',pointerEvents:'none'}},toast.emoji,' ',toast.msg);
+}
+
+// ─── ONBOARDING ───────────────────────────────────────────────────────────────
+function Onboarding({T,onDone}){
+  const[step,setStep]=useState(0);
+  const[name,setName]=useState('');
+  const[selected,setSelected]=useState([0,1,2,3]);
+
+  function finish(){
+    const n=name.trim()||'Champion';
+    safeSet(SK.userName,n);
+    safeSet(SK.onboarded,true);
+    const habits=selected.map((i,idx)=>({...STARTER_HABITS[i],id:Date.now()+idx}));
+    onDone(n,habits);
+  }
+
+  const s={minHeight:'100vh',background:T.bg,display:'flex',alignItems:'center',justifyContent:'center',padding:20};
+  const h1={fontSize:28,fontWeight:800,letterSpacing:-1,color:T.text,marginBottom:8,fontFamily:"'Syne',sans-serif"};
+  const sub={color:T.muted,marginBottom:32,fontSize:14,fontWeight:300};
+
+  return React.createElement('div',{style:s},
+    React.createElement('div',{style:{width:'100%',maxWidth:460}},
+      React.createElement('div',{style:{display:'flex',gap:8,justifyContent:'center',marginBottom:48}},
+        [0,1,2].map(i=>React.createElement('div',{key:i,style:{height:3,width:i<=step?48:28,borderRadius:3,background:i<=step?T.accent:T.border,transition:'all .4s'}}))
+      ),
+
+      step===0&&React.createElement('div',{style:{textAlign:'center'}},
+        React.createElement('div',{style:{fontSize:52,marginBottom:16}},'👋'),
+        React.createElement('h1',{style:h1},"What's your name?"),
+        React.createElement('p',{style:sub},"We'll make RitualX feel like yours."),
+        React.createElement('input',{value:name,onChange:e=>setName(e.target.value),onKeyDown:e=>e.key==='Enter'&&setStep(1),placeholder:"Your first name...",autoFocus:true,style:{...inp(T),fontSize:18,textAlign:'center',marginBottom:16}}),
+        React.createElement('button',{onClick:()=>setStep(1),style:{...btn(`linear-gradient(135deg,${T.accent},#a78bfa)`),width:'100%',padding:'14px',fontSize:15,fontFamily:"'Syne',sans-serif"}},'Continue →')
+      ),
+
+      step===1&&React.createElement('div',null,
+        React.createElement('div',{style:{textAlign:'center',marginBottom:24}},
+          React.createElement('div',{style:{fontSize:44,marginBottom:10}},'🎯'),
+          React.createElement('h1',{style:{...h1,fontSize:24}},'Pick your first habits'),
+          React.createElement('p',{style:sub},'Choose up to 4. Add more later.')
+        ),
+        React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:20}},
+          STARTER_HABITS.map((h,i)=>{
+            const on=selected.includes(i);
+            return React.createElement('div',{key:i,onClick:()=>setSelected(p=>on?p.filter(x=>x!==i):p.length<4?[...p,i]:p),
+              style:{background:on?h.color+'22':T.surface,border:`1px solid ${on?h.color+'66':T.border}`,borderRadius:14,padding:'12px 14px',cursor:'pointer',display:'flex',alignItems:'center',gap:10,transition:'all .2s',transform:on?'scale(1.02)':'scale(1)'}},
+              React.createElement('span',{style:{fontSize:20}},h.emoji),
+              React.createElement('span',{style:{fontSize:12,fontFamily:"'Inter',sans-serif",color:T.text,flex:1}},h.name),
+              on&&React.createElement('span',{style:{color:h.color,fontSize:14}},'✓')
+            );
+          })
+        ),
+        React.createElement('button',{onClick:()=>setStep(2),disabled:!selected.length,style:{...btn(`linear-gradient(135deg,${T.accent},#a78bfa)`),width:'100%',padding:'14px',fontSize:15,fontFamily:"'Syne',sans-serif",opacity:selected.length?1:.5}},`Continue (${selected.length} selected) →`)
+      ),
+
+      step===2&&React.createElement('div',{style:{textAlign:'center'}},
+        React.createElement('div',{style:{fontSize:60,marginBottom:20}},'🔥'),
+        React.createElement('h1',{style:h1},`Let's go, ${name||'Champion'}!`),
+        React.createElement('p',{style:{...sub,marginBottom:8}},'Your streak starts today.'),
+        React.createElement('p',{style:{color:T.muted,marginBottom:40,fontSize:13}},`${selected.length} habits ready.`),
+        React.createElement('button',{onClick:finish,style:{...btn(`linear-gradient(135deg,${T.accent},#a78bfa)`),width:'100%',padding:'16px',fontSize:16,fontFamily:"'Syne',sans-serif",boxShadow:`0 0 50px ${T.accentGlow}`}},'Enter RitualX →')
+      )
+    )
+  );
+}
+
+// ─── TODAY TAB ────────────────────────────────────────────────────────────────
+function TodayTab({habits,log,today,onToggle,onRemove,onAdd,onEdit,T}){
+  const[filter,setFilter]=useState('All');
+  const[showAdd,setShowAdd]=useState(false);
+  const[editHabit,setEditHabit]=useState(null);
+  const[showMenu,setShowMenu]=useState(null);
+
+  const filtered=filter==='All'?habits:habits.filter(h=>h.category===filter);
+  const last7=getLast7();
+
+  function AddEditForm({initial,onSave,onCancel}){
+    const[nm,setNm]=useState(initial?initial.name:'');
+    const[em,setEm]=useState(initial?initial.emoji:'⭐');
+    const[cl,setCl]=useState(initial?initial.color:'#7c6fff');
+    const[ct,setCt]=useState(initial?initial.category:'Health');
+    const[tm,setTm]=useState(initial?initial.reminderTime:'08:00');
+    return React.createElement('div',{style:{...card(T),padding:18,marginBottom:10}},
+      React.createElement('p',{style:{margin:'0 0 12px',fontSize:10,letterSpacing:3,textTransform:'uppercase',color:T.muted}},initial?'Edit Habit':'New Habit'),
+      React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:5,marginBottom:12}},
+        EMOJIS.map(e=>React.createElement('button',{key:e,onClick:()=>setEm(e),style:{width:34,height:34,borderRadius:9,fontSize:16,background:em===e?T.accent+'33':T.surface,border:`1px solid ${em===e?T.accent:T.border}`,cursor:'pointer'}},e))
+      ),
+      React.createElement('input',{value:nm,onChange:e=>setNm(e.target.value),onKeyDown:e=>e.key==='Enter'&&nm.trim()&&onSave({name:nm.trim(),emoji:em,color:cl,category:ct,reminderTime:tm}),placeholder:'Habit name...',style:{...inp(T),marginBottom:10}}),
+      React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8,marginBottom:10}},
+        React.createElement('select',{value:ct,onChange:e=>setCt(e.target.value),style:{...inp(T),width:'auto'}},CATEGORIES.map(c=>React.createElement('option',{key:c,value:c},c))),
+        React.createElement('input',{type:'time',value:tm,onChange:e=>setTm(e.target.value),style:{...inp(T),width:'auto'}})
+      ),
+      React.createElement('div',{style:{display:'flex',gap:7,marginBottom:14,flexWrap:'wrap'}},
+        PALETTE.map(c=>React.createElement('div',{key:c,onClick:()=>setCl(c),style:{width:24,height:24,borderRadius:'50%',background:c,cursor:'pointer',border:cl===c?`3px solid ${T.text}`:'3px solid transparent',transition:'border .15s'}}))
+      ),
+      React.createElement('div',{style:{display:'flex',gap:8}},
+        React.createElement('button',{onClick:()=>nm.trim()&&onSave({name:nm.trim(),emoji:em,color:cl,category:ct,reminderTime:tm}),style:{...btn(`linear-gradient(135deg,${T.accent},#a78bfa)`),flex:1,fontFamily:"'Syne',sans-serif"}},initial?'Save Changes':'Add Habit'),
+        React.createElement('button',{onClick:onCancel,style:{...btn(T.surface,T.muted),border:`1px solid ${T.border}`}},'Cancel')
+      )
+    );
+  }
+
+  return React.createElement('div',null,
+    // Category filter
+    React.createElement('div',{style:{display:'flex',gap:6,overflowX:'auto',paddingBottom:4,marginBottom:14,scrollbarWidth:'none'}},
+      ['All',...CATEGORIES].map(cat=>React.createElement('button',{key:cat,onClick:()=>setFilter(cat),style:{padding:'5px 12px',borderRadius:20,whiteSpace:'nowrap',background:filter===cat?(CAT_COLORS[cat]||T.accent):T.surface,border:`1px solid ${filter===cat?(CAT_COLORS[cat]||T.accent):T.border}`,color:filter===cat?'#fff':T.muted,fontSize:11,fontWeight:filter===cat?700:400,transition:'all .18s'}},cat))
+    ),
+
+    // Habit cards
+    filtered.map(h=>{
+      const done=!!(log[today]&&log[today][h.id]);
+      const streak=getStreak(log,h.id);
+      const menuOpen=showMenu===h.id;
+      return React.createElement('div',{key:h.id,style:{marginBottom:10}},
+        React.createElement('div',{onClick:()=>onToggle(h.id),style:{...card(T),padding:'14px 16px',display:'flex',alignItems:'center',gap:12,cursor:'pointer',transition:'all .22s',transform:done?'scale(1.01)':'scale(1)',background:done?`linear-gradient(135deg,${h.color}20,${h.color}08)`:T.cardGrad,border:`1px solid ${done?h.color+'55':T.border}`,userSelect:'none'}},
+          React.createElement('div',{style:{width:44,height:44,borderRadius:13,flexShrink:0,background:done?h.color+'33':T.surface,border:`1px solid ${done?h.color+'55':T.border}`,display:'flex',alignItems:'center',justifyContent:'center',fontSize:21}},h.emoji),
+          React.createElement('div',{style:{flex:1,minWidth:0}},
+            React.createElement('div',{style:{display:'flex',alignItems:'center',gap:7,marginBottom:4,flexWrap:'wrap'}},
+              React.createElement('span',{style:{fontSize:14,fontWeight:done?700:400,color:done?T.text:T.muted,fontFamily:"'Inter',sans-serif"}},h.name),
+              React.createElement('span',{style:{fontSize:9,padding:'1px 7px',borderRadius:20,background:(CAT_COLORS[h.category]||'#94a3b8')+'25',color:CAT_COLORS[h.category]||'#94a3b8',border:`1px solid ${(CAT_COLORS[h.category]||'#94a3b8')}40`,fontWeight:700,letterSpacing:.5,textTransform:'uppercase'}},h.category)
+            ),
+            React.createElement('div',{style:{display:'flex',alignItems:'center',gap:8}},
+              React.createElement('span',{style:{fontSize:11,color:T.muted}},streak>0?`🔥 ${streak}d`:'Start today'),
+              React.createElement('div',{style:{display:'flex',gap:3}},last7.map(k=>React.createElement('div',{key:k,style:{width:6,height:6,borderRadius:'50%',background:log[k]&&log[k][h.id]?h.color:T.border,transition:'background .3s'}})))
+            )
+          ),
+          React.createElement('div',{style:{width:28,height:28,borderRadius:8,flexShrink:0,background:done?h.color:'transparent',border:`2px solid ${done?h.color:T.border}`,display:'flex',alignItems:'center',justifyContent:'center',transition:'all .22s'}},done&&React.createElement('span',{style:{color:'#fff',fontSize:13,fontWeight:800}},'✓')),
+          React.createElement('div',{onClick:e=>{e.stopPropagation();setShowMenu(menuOpen?null:h.id);},style:{background:'none',border:'none',color:T.muted,fontSize:18,cursor:'pointer',padding:'2px 6px',flexShrink:0,lineHeight:1}},'⋯')
+        ),
+        menuOpen&&React.createElement('div',{style:{background:T.surface,border:`1px solid ${T.border}`,borderRadius:12,padding:'8px',marginTop:4,display:'flex',gap:8}},
+          React.createElement('button',{onClick:()=>{setEditHabit(h);setShowMenu(null);setShowAdd(false);},style:{flex:1,padding:'8px',borderRadius:8,background:T.inputBg,border:`1px solid ${T.border}`,color:T.muted,fontSize:12,cursor:'pointer'}},'✏️ Edit'),
+          React.createElement('button',{onClick:()=>{onRemove(h.id);setShowMenu(null);},style:{flex:1,padding:'8px',borderRadius:8,background:'rgba(239,68,68,.1)',border:'1px solid rgba(239,68,68,.3)',color:'#ef4444',fontSize:12,cursor:'pointer'}},'🗑️ Delete')
+        ),
+        editHabit&&editHabit.id===h.id&&React.createElement(AddEditForm,{initial:editHabit,onSave:data=>{onEdit({...editHabit,...data});setEditHabit(null);},onCancel:()=>setEditHabit(null)})
+      );
+    }),
+
+    filtered.length===0&&!showAdd&&React.createElement('div',{style:{textAlign:'center',color:T.muted,padding:'32px 0',fontSize:13}},filter==='All'?'No habits yet. Add your first one!':'No habits in this category.'),
+
+    showAdd?React.createElement(AddEditForm,{onSave:data=>{onAdd(data);setShowAdd(false);},onCancel:()=>setShowAdd(false)}):
+    React.createElement('button',{onClick:()=>setShowAdd(true),style:{width:'100%',padding:'13px',borderRadius:18,marginTop:4,background:'transparent',border:`1px dashed ${T.border}`,color:T.muted,fontSize:13,transition:'all .18s'}},'+ Add Habit')
+  );
+}
+
+// ─── FAST TAB ─────────────────────────────────────────────────────────────────
+function FastTab({T,showToast}){
+  const[fastStart,setFastStart]=useState(()=>safeGet(SK.fastStart));
+  const[preset,setPreset]=useState(2);
+  const[now,setNow]=useState(Date.now());
+  const[meals,setMeals]=useState(()=>safeGet(SK.meals)||{});
+  const[mealText,setMealText]=useState('');
+  const[mealType,setMealType]=useState('Lunch');
+  const[showMealForm,setShowMealForm]=useState(false);
+
+  useEffect(()=>{const i=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(i);},[]);
+
+  const targetMs=FASTING_PRESETS[preset].hours*3600*1000;
+  const elapsed=fastStart?now-fastStart:0;
+  const remaining=Math.max(0,targetMs-elapsed);
+  const pct=fastStart?Math.min(100,Math.round((elapsed/targetMs)*100)):0;
+  const fastDone=fastStart&&elapsed>=targetMs;
+  const circ=2*Math.PI*54;
+  const dash=circ-(pct/100)*circ;
+
+  function startFast(){const t=Date.now();setFastStart(t);safeSet(SK.fastStart,t);showToast('Fast started! 💪','⏳');}
+  function stopFast(){
+    if(!fastStart)return;
+    const s=safeGet(SK.fastsessions)||{};
+    s[Date.now()]={start:fastStart,end:Date.now(),hours:FASTING_PRESETS[preset].hours};
+    safeSet(SK.fastsessions,s);
+    setFastStart(null);safeSet(SK.fastStart,null);
+    showToast('Fast complete! 🏆','🎉','success');
+  }
+
+  function addMeal(){
+    if(!mealText.trim())return;
+    const today=todayKey();
+    const updated={...meals,[today]:[...(meals[today]||[]),{type:mealType,text:mealText.trim(),time:new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}]};
+    setMeals(updated);safeSet(SK.meals,updated);setMealText('');setShowMealForm(false);
+    showToast('Meal logged!','🥗');
+  }
+
+  const today=todayKey();
+  const todayMeals=meals[today]||[];
+
+  return React.createElement('div',null,
+    // Fasting card
+    React.createElement('div',{style:{...card(T),padding:'22px 18px',marginBottom:14,border:`1px solid ${fastStart?T.green+'44':T.border}`}},
+      React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:16}},
+        React.createElement('div',null,
+          React.createElement('p',{style:{margin:0,fontSize:10,letterSpacing:3,textTransform:'uppercase',color:T.muted}},'Fasting Timer'),
+          React.createElement('p',{style:{margin:'4px 0 0',fontSize:17,fontWeight:700,color:T.text,fontFamily:"'Syne',sans-serif"}},FASTING_PRESETS[preset].label+' Window')
+        ),
+        fastDone&&React.createElement('span',{style:{fontSize:11,padding:'4px 12px',borderRadius:20,background:'rgba(16,217,160,.15)',color:T.green,border:`1px solid ${T.green}44`,fontWeight:700}},'✓ COMPLETE')
+      ),
+      React.createElement('div',{style:{display:'flex',alignItems:'center',gap:20,marginBottom:18}},
+        React.createElement('div',{style:{position:'relative',width:120,height:120,flexShrink:0}},
+          React.createElement('svg',{width:120,height:120,style:{transform:'rotate(-90deg)'}},
+            React.createElement('circle',{cx:60,cy:60,r:54,fill:'none',stroke:T.border,strokeWidth:9}),
+            React.createElement('circle',{cx:60,cy:60,r:54,fill:'none',stroke:fastDone?T.green:fastStart?T.accent:T.border,strokeWidth:9,strokeLinecap:'round',strokeDasharray:circ,strokeDashoffset:fastStart?dash:circ,style:{transition:'stroke-dashoffset 1s linear,stroke .4s'}})
+          ),
+          React.createElement('div',{style:{position:'absolute',inset:0,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}},
+            React.createElement('span',{style:{fontSize:20,fontWeight:800,color:T.text,fontFamily:"'Syne',sans-serif",letterSpacing:-1}},`${pct}%`),
+            React.createElement('span',{style:{fontSize:9,color:T.muted,letterSpacing:1}},'complete')
+          )
+        ),
+        React.createElement('div',{style:{flex:1}},
+          fastStart?React.createElement('div',null,
+            React.createElement('div',{style:{marginBottom:10}},
+              React.createElement('p',{style:{margin:'0 0 2px',fontSize:11,color:T.muted}},'Elapsed'),
+              React.createElement('p',{style:{margin:0,fontSize:22,fontWeight:800,color:T.green,fontFamily:"'Syne',sans-serif",letterSpacing:-1}},fmtElapsed(elapsed))
+            ),
+            React.createElement('div',null,
+              React.createElement('p',{style:{margin:'0 0 2px',fontSize:11,color:T.muted}},'Remaining'),
+              React.createElement('p',{style:{margin:0,fontSize:18,fontWeight:700,color:fastDone?T.green:T.text,fontFamily:"'Syne',sans-serif",letterSpacing:-1}},fastDone?'Done! 🎉':fmtElapsed(remaining))
+            )
+          ):React.createElement('p',{style:{fontSize:13,color:T.muted,lineHeight:1.5}},'Choose a fasting window and start your timer. Benefits begin after 12h 🧠')
+        )
+      ),
+      !fastStart&&React.createElement('div',{style:{display:'flex',gap:6,marginBottom:14,flexWrap:'wrap'}},
+        FASTING_PRESETS.map((p,i)=>React.createElement('button',{key:i,onClick:()=>setPreset(i),style:{padding:'5px 12px',borderRadius:20,background:preset===i?T.accent+'33':T.surface,border:`1px solid ${preset===i?T.accent:T.border}`,color:preset===i?T.accent:T.muted,fontSize:11,fontWeight:preset===i?700:400}},p.label,' ',React.createElement('span',{style:{fontSize:10,opacity:.7}},p.desc)))
+      ),
+      React.createElement('button',{onClick:fastStart?stopFast:startFast,style:{width:'100%',padding:'13px',borderRadius:14,border:fastStart?'1px solid rgba(239,68,68,.3)':'none',background:fastStart?'rgba(239,68,68,.12)':T.green,color:fastStart?'#ef4444':'#05050f',fontWeight:800,fontSize:14,fontFamily:"'Syne',sans-serif",transition:'all .2s'}},fastStart?'⏹ End Fast':'▶ Start Fast')
+    ),
+
+    // Meal logger
+    React.createElement('div',{style:{...card(T),padding:'18px 18px'}},
+      React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:14}},
+        React.createElement('div',null,
+          React.createElement('p',{style:{margin:0,fontSize:10,letterSpacing:3,textTransform:'uppercase',color:T.muted}},"Meal Log"),
+          React.createElement('p',{style:{margin:'3px 0 0',fontSize:15,fontWeight:700,color:T.text,fontFamily:"'Syne',sans-serif"}},"Today's Meals")
+        ),
+        React.createElement('button',{onClick:()=>setShowMealForm(!showMealForm),style:{padding:'6px 13px',borderRadius:20,background:T.accent+'22',border:`1px solid ${T.accent}44`,color:T.accent,fontSize:11,fontWeight:700}},'+ Log Meal')
+      ),
+      showMealForm&&React.createElement('div',{style:{background:T.surface,border:`1px solid ${T.border}`,borderRadius:12,padding:14,marginBottom:12}},
+        React.createElement('div',{style:{display:'flex',gap:6,marginBottom:10,flexWrap:'wrap'}},
+          MEAL_TYPES.map(m=>React.createElement('button',{key:m,onClick:()=>setMealType(m),style:{padding:'4px 10px',borderRadius:20,background:mealType===m?T.accent+'33':T.inputBg,border:`1px solid ${mealType===m?T.accent:T.border}`,color:mealType===m?T.accent:T.muted,fontSize:11,fontWeight:mealType===m?700:400}},m))
+        ),
+        React.createElement('input',{value:mealText,onChange:e=>setMealText(e.target.value),onKeyDown:e=>e.key==='Enter'&&addMeal(),placeholder:`What did you have for ${mealType.toLowerCase()}?`,style:{...inp(T),marginBottom:10}}),
+        React.createElement('div',{style:{display:'flex',gap:8}},
+          React.createElement('button',{onClick:addMeal,style:{...btn(`linear-gradient(135deg,${T.accent},#a78bfa)`),flex:1,fontFamily:"'Syne',sans-serif"}},'Log It'),
+          React.createElement('button',{onClick:()=>setShowMealForm(false),style:{...btn(T.surface,T.muted),border:`1px solid ${T.border}`}},'Cancel')
+        )
+      ),
+      todayMeals.length===0?React.createElement('div',{style:{textAlign:'center',padding:'22px 0',color:T.muted,fontSize:13}},'No meals logged today.'):
+      todayMeals.map((m,i)=>React.createElement('div',{key:i,style:{display:'flex',alignItems:'center',gap:10,padding:'10px 0',borderBottom:i<todayMeals.length-1?`1px solid ${T.border}`:'none'}},
+        React.createElement('span',{style:{fontSize:18}},m.type==='Breakfast'?'🌅':m.type==='Lunch'?'☀️':m.type==='Dinner'?'🌙':m.type==='Snack'?'🍎':'💪'),
+        React.createElement('div',{style:{flex:1}},
+          React.createElement('p',{style:{margin:0,fontSize:13,color:T.text,fontWeight:500}},m.text),
+          React.createElement('p',{style:{margin:0,fontSize:10,color:T.muted}},m.type,' · ',m.time)
+        ),
+        React.createElement('button',{onClick:()=>{const u={...meals,[today]:todayMeals.filter((_,j)=>j!==i)};setMeals(u);safeSet(SK.meals,u);},style:{background:'none',border:'none',color:T.muted,fontSize:12,cursor:'pointer'}},'✕')
+      ))
+    )
+  );
+}
+
+// ─── WORKOUT TAB ──────────────────────────────────────────────────────────────
+function WorkoutTab({log,setLog,today,T,showToast}){
+  const day=new Date().getDay();
+  const workout=(WORKOUTS[day]||WORKOUTS[0])[0];
+  const[checks,setChecks]=useState(()=>(safeGet(SK.workoutChecks)||{})[today]||{});
+  const[started,setStarted]=useState(false);
+  const doneCount=Object.values(checks).filter(Boolean).length;
+  const allDone=doneCount===workout.exercises.length;
+  const workoutLogged=log[today]&&log[today].__workout;
+  const levelColor={Easy:T.green,Moderate:'#fbbf24',Intermediate:'#60a5fa',Hard:T.pink}[workout.level]||T.accent;
+
+  function toggleEx(i){
+    const next={...checks,[i]:!checks[i]};
+    setChecks(next);
+    const s=safeGet(SK.workoutChecks)||{};
+    safeSet(SK.workoutChecks,{...s,[today]:next});
+  }
+  function markDone(){
+    setLog(p=>({...p,[today]:{...(p[today]||{}),__workout:true,__workoutName:workout.name}}));
+    showToast(`${workout.name} complete! 💪`,'🏋️','success');
+  }
+
+  const days=['S','M','T','W','T','F','S'];
+  return React.createElement('div',null,
+    React.createElement('div',{style:{...card(T),padding:'20px 18px',marginBottom:14}},
+      React.createElement('div',{style:{display:'flex',alignItems:'flex-start',justifyContent:'space-between',marginBottom:14}},
+        React.createElement('div',null,
+          React.createElement('p',{style:{margin:'0 0 2px',fontSize:10,letterSpacing:3,textTransform:'uppercase',color:T.muted}},'Today\'s Workout'),
+          React.createElement('h2',{style:{margin:'0 0 4px',fontSize:20,fontWeight:800,color:T.text,fontFamily:"'Syne',sans-serif",letterSpacing:-.5}},workout.name),
+          React.createElement('div',{style:{display:'flex',gap:8,alignItems:'center'}},
+            React.createElement('span',{style:{fontSize:12,color:T.muted}},`⏱ ${workout.duration}`),
+            React.createElement('span',{style:{fontSize:10,padding:'2px 9px',borderRadius:20,background:levelColor+'22',color:levelColor,border:`1px solid ${levelColor}44`,fontWeight:700}},workout.level)
+          )
+        ),
+        workoutLogged&&React.createElement('span',{style:{fontSize:11,padding:'4px 12px',borderRadius:20,background:'rgba(16,217,160,.15)',color:T.green,border:`1px solid ${T.green}44`,fontWeight:700}},'✓ DONE')
+      ),
+      started&&React.createElement('div',{style:{marginBottom:14}},
+        React.createElement('div',{style:{display:'flex',justifyContent:'space-between',marginBottom:5}},
+          React.createElement('span',{style:{fontSize:11,color:T.muted}},`${doneCount}/${workout.exercises.length} exercises`),
+          React.createElement('span',{style:{fontSize:11,color:allDone?T.green:T.muted}},`${Math.round(doneCount/workout.exercises.length*100)}%`)
+        ),
+        React.createElement('div',{style:{background:T.border,borderRadius:5,height:5,overflow:'hidden'}},
+          React.createElement('div',{style:{width:`${(doneCount/workout.exercises.length)*100}%`,height:'100%',background:allDone?T.green:T.accent,borderRadius:5,transition:'width .4s ease'}})
+        )
+      ),
+      workout.exercises.map((ex,i)=>React.createElement('div',{key:i,onClick:()=>started&&toggleEx(i),style:{display:'flex',alignItems:'center',gap:12,padding:'10px 0',borderBottom:i<workout.exercises.length-1?`1px solid ${T.border}`:'none',cursor:started?'pointer':'default',opacity:!started?.6:1}},
+        React.createElement('div',{style:{width:22,height:22,borderRadius:7,flexShrink:0,background:checks[i]?T.accent:T.surface,border:`1px solid ${checks[i]?T.accent:T.border}`,display:'flex',alignItems:'center',justifyContent:'center',transition:'all .2s'}},checks[i]&&React.createElement('span',{style:{color:'#fff',fontSize:11,fontWeight:800}},'✓')),
+        React.createElement('span',{style:{fontSize:13,color:checks[i]?T.muted:T.text,textDecoration:checks[i]?'line-through':'none',fontFamily:"'Inter',sans-serif",transition:'all .2s'}},ex)
+      )),
+      React.createElement('div',{style:{marginTop:14}},
+        !workoutLogged?(!started?
+          React.createElement('button',{onClick:()=>setStarted(true),style:{...btn(`linear-gradient(135deg,${T.accent},#a78bfa)`),width:'100%',padding:'13px',fontSize:14,fontFamily:"'Syne',sans-serif",boxShadow:`0 0 24px ${T.accentGlow}`}},'▶ Start Workout'):
+          React.createElement('button',{onClick:markDone,disabled:!allDone,style:{...btn(allDone?T.green:'rgba(16,217,160,.15)',allDone?'#05050f':T.green),width:'100%',padding:'13px',fontSize:14,fontFamily:"'Syne',sans-serif",opacity:allDone?1:.7}},allDone?'✓ Mark Complete':'Complete all exercises first')
+        ):React.createElement('div',{style:{textAlign:'center',padding:'10px 0',fontSize:13,color:T.green,fontFamily:"'Syne',sans-serif",fontWeight:700}},'🎉 Workout logged for today!')
+      )
+    ),
+    // Weekly plan
+    React.createElement('div',{style:{...card(T),padding:'16px 16px'}},
+      React.createElement('p',{style:{margin:'0 0 12px',fontSize:10,letterSpacing:3,textTransform:'uppercase',color:T.muted}},'Weekly Plan'),
+      React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(7,1fr)',gap:4}},
+        ['🧘','💪','🏋️','🦵','🏃','🔥','😴'].map((ico,i)=>React.createElement('div',{key:i,style:{textAlign:'center'}},
+          React.createElement('div',{style:{fontSize:9,color:i===day?T.accent:T.muted,marginBottom:4,fontWeight:i===day?700:400}},days[i]),
+          React.createElement('div',{style:{aspectRatio:'1',borderRadius:8,background:i===day?T.accent+'33':T.surface,border:`1px solid ${i===day?T.accent:T.border}`,display:'flex',alignItems:'center',justifyContent:'center',fontSize:13}},ico)
+        ))
+      )
+    )
+  );
+}
+
+// ─── STATS TAB ────────────────────────────────────────────────────────────────
+function StatsTab({habits,log,stats,T}){
+  const days30=getLast30();
+  const[calMonth,setCalMonth]=useState({y:new Date().getFullYear(),m:new Date().getMonth()});
+  const calDays=getCalDays(calMonth.y,calMonth.m);
+  const today=todayKey();
+
+  return React.createElement('div',null,
+    React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:16}},
+      [['🔥','Best Streak',`${stats.maxStreak}d`,'#f472b6'],['✅','Done (30d)',stats.totalDone,'#10d9a0'],['⭐','Perfect Days',stats.perfectDays,'#fbbf24'],['📌','Habits',stats.habitCount,'#60a5fa'],['⏳','Fasts',stats.fastingSessions,'#a78bfa'],['💪','Workouts',stats.workoutsDone,'#fb923c']].map(([ico,lbl,val,color])=>
+        React.createElement('div',{key:lbl,style:{...card(T),padding:'15px 13px'}},
+          React.createElement('div',{style:{fontSize:20,marginBottom:4}},ico),
+          React.createElement('div',{style:{fontSize:22,fontWeight:800,color,fontFamily:"'Syne',sans-serif",letterSpacing:-1}},val),
+          React.createElement('div',{style:{fontSize:9,color:T.muted,textTransform:'uppercase',letterSpacing:1,marginTop:2}},lbl)
+        )
+      )
+    ),
+
+    // Per-habit bars
+    React.createElement('p',{style:{fontSize:10,letterSpacing:3,textTransform:'uppercase',color:T.muted,margin:'0 0 10px'}},'Habit Breakdown — 30 Days'),
+    habits.map(h=>{
+      const streak=getStreak(log,h.id);
+      const done30=days30.filter(d=>log[d.key]&&log[d.key][h.id]).length;
+      const pct=Math.round((done30/30)*100);
+      return React.createElement('div',{key:h.id,style:{...card(T),padding:'12px 14px',marginBottom:8}},
+        React.createElement('div',{style:{display:'flex',alignItems:'center',gap:8,marginBottom:6}},
+          React.createElement('span',{style:{fontSize:15}},h.emoji),
+          React.createElement('span',{style:{fontSize:13,flex:1,fontFamily:"'Inter',sans-serif",color:T.text}},h.name),
+          React.createElement('span',{style:{fontSize:11,color:T.muted}},`🔥 ${streak}d`),
+          React.createElement('span',{style:{fontSize:11,color:T.muted}},`${done30}/30`)
+        ),
+        React.createElement('div',{style:{background:T.border,borderRadius:5,height:5,overflow:'hidden'}},
+          React.createElement('div',{style:{width:`${pct}%`,height:'100%',background:`linear-gradient(90deg,${h.color},${h.color}99)`,borderRadius:5,transition:'width .6s ease'}})
+        ),
+        React.createElement('p',{style:{margin:'4px 0 0',fontSize:10,color:T.muted,textAlign:'right'}},`${pct}%`)
+      );
+    }),
+
+    // Calendar
+    React.createElement('div',{style:{...card(T),padding:'16px',marginTop:8}},
+      React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:12}},
+        React.createElement('button',{onClick:()=>setCalMonth(m=>{const d=new Date(m.y,m.m-1);return{y:d.getFullYear(),m:d.getMonth()};}),style:{...btn(T.surface,T.muted,{padding:'5px 10px',border:`1px solid ${T.border}`})}}, '‹'),
+        React.createElement('span',{style:{fontSize:13,color:T.text,fontFamily:"'Inter',sans-serif",fontWeight:500}},new Date(calMonth.y,calMonth.m).toLocaleDateString('en-US',{month:'long',year:'numeric'})),
+        React.createElement('button',{onClick:()=>setCalMonth(m=>{const d=new Date(m.y,m.m+1);return{y:d.getFullYear(),m:d.getMonth()};}),style:{...btn(T.surface,T.muted,{padding:'5px 10px',border:`1px solid ${T.border}`})}}, '›')
+      ),
+      React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(7,1fr)',gap:3,marginBottom:6}},
+        ['S','M','T','W','T','F','S'].map((d,i)=>React.createElement('div',{key:i,style:{textAlign:'center',fontSize:9,color:T.muted}},d))
+      ),
+      React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(7,1fr)',gap:3}},
+        calDays.map((day,i)=>{
+          if(!day)return React.createElement('div',{key:`e${i}`});
+          const done=habits.filter(h=>log[day.key]&&log[day.key][h.id]).length;
+          const ratio=habits.length?done/habits.length:0;
+          const isT=day.key===today;
+          let bg=T.surface;
+          if(ratio===1)bg='#10d9a0';
+          else if(ratio>.5)bg=T.accent+'99';
+          else if(ratio>0)bg=T.accent+'44';
+          return React.createElement('div',{key:day.key,title:`${day.key} · ${done}/${habits.length}`,style:{aspectRatio:'1',borderRadius:7,background:bg,border:`1px solid ${isT?T.accent:T.border}`,display:'flex',alignItems:'center',justifyContent:'center',transition:'background .3s'}},
+            React.createElement('span',{style:{fontSize:9,color:ratio===1?'#05050f':T.text,fontWeight:isT?800:400}},day.num)
+          );
+        })
+      )
+    ),
+
+    // 30d heatmap
+    React.createElement('p',{style:{fontSize:10,letterSpacing:3,textTransform:'uppercase',color:T.muted,margin:'16px 0 8px'}},'30-Day Heatmap'),
+    React.createElement('div',{style:{display:'flex',gap:4,flexWrap:'wrap'}},
+      days30.map(({key,d})=>{
+        const done=habits.filter(h=>log[key]&&log[key][h.id]).length;
+        const ratio=habits.length?done/habits.length:0;
+        let bg=T.surface;
+        if(ratio===1)bg='#10d9a0';
+        else if(ratio>.5)bg=T.accent+'aa';
+        else if(ratio>0)bg=T.accent+'44';
+        return React.createElement('div',{key,title:`${d.toLocaleDateString()} · ${done}/${habits.length}`,style:{width:20,height:20,borderRadius:5,background:bg,border:`1px solid ${T.border}`,transition:'background .3s'}});
+      })
+    )
+  );
+}
+
+// ─── BADGES TAB ───────────────────────────────────────────────────────────────
+function BadgesTab({stats,T}){
+  const earned=BADGES.filter(b=>b.check(stats));
+  return React.createElement('div',null,
+    React.createElement('div',{style:{...card(T),padding:'16px 18px',marginBottom:16,display:'flex',alignItems:'center',gap:14}},
+      React.createElement('div',{style:{fontSize:32}},'🏅'),
+      React.createElement('div',null,
+        React.createElement('p',{style:{margin:'0 0 2px',fontSize:17,fontWeight:800,color:T.text,fontFamily:"'Syne',sans-serif",letterSpacing:-.5}},`${earned.length} / ${BADGES.length} Earned`),
+        React.createElement('p',{style:{margin:0,fontSize:12,color:T.muted}},earned.length===BADGES.length?'🎉 All badges unlocked!':earned.length>=6?'So close — keep the streak alive!':'Complete habits to earn badges.')
+      )
+    ),
+    React.createElement('div',{style:{background:T.border,borderRadius:5,height:5,overflow:'hidden',marginBottom:18}},
+      React.createElement('div',{style:{width:`${(earned.length/BADGES.length)*100}%`,height:'100%',background:`linear-gradient(90deg,${T.accent},#10d9a0)`,borderRadius:5,transition:'width .8s ease'}})
+    ),
+    React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}},
+      BADGES.map(b=>{
+        const got=b.check(stats);
+        return React.createElement('div',{key:b.id,style:{...card(T),padding:'18px 14px',textAlign:'center',opacity:got?1:.35,border:`1px solid ${got?T.accent+'55':T.border}`,transition:'all .3s'}},
+          React.createElement('div',{style:{fontSize:34,marginBottom:7,filter:got?'none':'grayscale(1)'}},b.emoji),
+          React.createElement('p',{style:{margin:'0 0 3px',fontSize:13,fontWeight:700,fontFamily:"'Syne',sans-serif",color:T.text}},b.label),
+          React.createElement('p',{style:{margin:0,fontSize:10,color:T.muted,lineHeight:1.5}},b.desc),
+          got&&React.createElement('div',{style:{marginTop:8,fontSize:9,color:T.accent,letterSpacing:2,textTransform:'uppercase',fontWeight:700}},'✦ UNLOCKED')
+        );
+      })
+    )
+  );
+}
+
+// ─── MAIN APP ─────────────────────────────────────────────────────────────────
+const QUOTE=QUOTES[Math.floor(Math.random()*QUOTES.length)];
+
+function App(){
+  const[onboarded,setOnboarded]=useStorage(SK.onboarded,false);
+  const[habits,setHabits]=useStorage(SK.habits,DEFAULT_HABITS);
+  const[log,setLog]=useStorage(SK.log,{});
+  const[themeKey,setThemeKey]=useStorage(SK.theme,'dark');
+  const[notifOn,setNotifOn]=useStorage(SK.notifs,false);
+  const[userName]=useStorage(SK.userName,'Friend');
+  const[tab,setTab]=useState('today');
+  const{toast,showToast}=useToast();
+
+  const T=THEMES[themeKey]||THEMES.dark;
+  const today=todayKey();
+  const stats=useMemo(()=>computeStats(habits,log),[habits,log]);
+  const earned=useMemo(()=>BADGES.filter(b=>b.check(stats)),[stats]);
+  const completedToday=habits.filter(h=>log[today]&&log[today][h.id]).length;
+  const pct=habits.length?Math.round((completedToday/habits.length)*100):0;
+  const circ=2*Math.PI*48;
+  const dash=circ-(pct/100)*circ;
+
+  const toggleHabit=useCallback(id=>{
+    setLog(prev=>{
+      const d=prev[today]||{};
+      const nowDone=!d[id];
+      const next={...prev,[today]:{...d,[id]:nowDone}};
+      if(nowDone){
+        const allDone=habits.every(h=>next[today][h.id]);
+        const h=habits.find(h=>h.id===id);
+        if(allDone)showToast('Perfect day! 🎉','🏆','success');
+        else showToast(`${h?h.name:'Habit'} done!`,h?h.emoji:'✅');
+        try{navigator.vibrate&&navigator.vibrate(50);}catch{}
+      }
+      return next;
+    });
+  },[habits,today,showToast,setLog]);
+
+  function addHabit(data){const id=Date.now();setHabits(p=>[...p,{id,...data}]);showToast(`"${data.name}" added!`,data.emoji);}
+  function removeHabit(id){setHabits(p=>p.filter(h=>h.id!==id));showToast('Habit removed','🗑️');}
+  function editHabit(updated){setHabits(p=>p.map(h=>h.id===updated.id?{...h,...updated}:h));showToast('Updated!','✏️');}
+
+  async function handleNotif(){
+    if(!('Notification'in window)){showToast('Not supported','⚠️');return;}
+    const p=await Notification.requestPermission();
+    if(p==='granted'){setNotifOn(true);showToast('Reminders on!','🔔');new Notification('RitualX',{body:'Daily reminders enabled ✦'});}
+    else showToast('Permission denied','❌');
+  }
+
+  if(!onboarded) return React.createElement(Onboarding,{T,onDone:(n,hs)=>{setHabits(hs);setOnboarded(true);}});
+
+  const TABS=[{id:'today',icon:'📋',label:'Today'},{id:'fast',icon:'⏱️',label:'Fast'},{id:'workout',icon:'💪',label:'Train'},{id:'stats',icon:'📊',label:'Stats'},{id:'badges',icon:'🏅',label:'Badges'}];
+
+  const iconBtn=(active=false)=>({width:34,height:34,borderRadius:10,background:active?T.accent+'33':T.surface,border:`1px solid ${active?T.accent:T.border}`,cursor:'pointer',fontSize:15,display:'flex',alignItems:'center',justifyContent:'center',transition:'all .18s',color:T.text});
+
+  return React.createElement('div',{style:{minHeight:'100vh',background:T.bg,color:T.text,transition:'background .4s,color .4s',overflowX:'hidden',position:'relative',fontFamily:"'Inter',sans-serif"}},
+    React.createElement('style',null,GS),
+    // Ambient
+    React.createElement('div',{style:{position:'fixed',inset:0,zIndex:0,pointerEvents:'none',background:themeKey==='dark'?'radial-gradient(ellipse at 15% 15%,rgba(124,111,255,.1) 0%,transparent 50%),radial-gradient(ellipse at 85% 85%,rgba(16,217,160,.06) 0%,transparent 50%)':'radial-gradient(ellipse at 15% 15%,rgba(99,102,241,.07) 0%,transparent 50%)'}}),
+    React.createElement(Toast,{toast,T}),
+
+    React.createElement('div',{style:{position:'relative',zIndex:1,maxWidth:520,margin:'0 auto',padding:'18px 14px 90px'}},
+
+      // Top bar
+      React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:18}},
+        React.createElement('div',null,
+          React.createElement('p',{style:{margin:0,fontSize:9,letterSpacing:4,textTransform:'uppercase',color:T.muted}},new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})),
+          React.createElement('h1',{style:{margin:'4px 0 0',fontSize:22,fontWeight:800,fontFamily:"'Syne',sans-serif",color:T.text,letterSpacing:-.8}},
+            'Ritual',React.createElement('span',{style:{color:T.accent}},'X')
+          )
+        ),
+        React.createElement('div',{style:{display:'flex',gap:7,alignItems:'center'}},
+          React.createElement('button',{onClick:()=>{exportCSV(habits,log);showToast('Exported!','📤');},title:'Export CSV',style:iconBtn()},'📤'),
+          React.createElement('button',{onClick:handleNotif,title:'Reminders',style:iconBtn(notifOn)},notifOn?'🔔':'🔕'),
+          React.createElement('button',{onClick:()=>setThemeKey(k=>k==='dark'?'light':'dark'),title:'Theme',style:iconBtn()},themeKey==='dark'?'☀️':'🌙')
+        )
+      ),
+
+      // Quote
+      React.createElement('div',{style:{background:T.cardGrad,border:`1px solid ${T.border}`,borderLeft:`3px solid ${T.accent}`,borderRadius:14,padding:'12px 15px',marginBottom:16}},
+        React.createElement('p',{style:{margin:'0 0 4px',fontSize:12,color:T.text,fontStyle:'italic',lineHeight:1.6,fontWeight:300}},`"${QUOTE.text}"`),
+        React.createElement('p',{style:{margin:0,fontSize:9,color:T.muted,letterSpacing:2,textTransform:'uppercase'}},`— ${QUOTE.author}`)
+      ),
+
+      // Progress card (today tab only)
+      tab==='today'&&React.createElement('div',{style:{...card(T),padding:'18px 20px',marginBottom:18,display:'flex',alignItems:'center',gap:18}},
+        React.createElement('div',{style:{position:'relative',width:108,height:108,flexShrink:0}},
+          React.createElement('svg',{width:108,height:108,style:{transform:'rotate(-90deg)'}},
+            React.createElement('circle',{cx:54,cy:54,r:48,fill:'none',stroke:T.border,strokeWidth:9}),
+            React.createElement('circle',{cx:54,cy:54,r:48,fill:'none',stroke:pct===100?T.green:T.accent,strokeWidth:9,strokeLinecap:'round',strokeDasharray:circ,strokeDashoffset:dash,style:{transition:'stroke-dashoffset .6s cubic-bezier(0.4,0,0.2,1),stroke .4s'}})
+          ),
+          React.createElement('div',{style:{position:'absolute',inset:0,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center'}},
+            React.createElement('span',{style:{fontSize:22,fontWeight:800,color:T.text,fontFamily:"'Syne',sans-serif",letterSpacing:-1}},`${pct}%`),
+            React.createElement('span',{style:{fontSize:9,color:T.muted,letterSpacing:1,textTransform:'uppercase'}},'today')
+          )
+        ),
+        React.createElement('div',{style:{flex:1}},
+          React.createElement('p',{style:{margin:'0 0 4px',fontSize:18,fontFamily:"'Syne',sans-serif",color:T.text,fontWeight:800,letterSpacing:-.5}},`${completedToday}/${habits.length} done`),
+          React.createElement('p',{style:{margin:'0 0 10px',fontSize:11,color:T.muted}},`${earned.length} badge${earned.length!==1?'s':''} · ${stats.maxStreak}d best streak`),
+          React.createElement('div',{style:{display:'flex',gap:5,flexWrap:'wrap'}},
+            earned.slice(0,5).map(b=>React.createElement('span',{key:b.id,title:b.label,style:{fontSize:16,background:T.surface,border:`1px solid ${T.border}`,borderRadius:7,padding:'2px 5px'}},b.emoji))
+          ),
+          pct===100&&React.createElement('p',{style:{margin:'8px 0 0',fontSize:11,fontWeight:800,color:T.green,fontFamily:"'Syne',sans-serif",letterSpacing:.5}},'🎉 PERFECT DAY!')
+        )
+      ),
+
+      // Tab bar
+      React.createElement('div',{style:{display:'flex',gap:3,background:T.surface,border:`1px solid ${T.border}`,borderRadius:16,padding:3,marginBottom:18}},
+        TABS.map(({id,icon,label})=>React.createElement('button',{key:id,onClick:()=>setTab(id),style:{flex:1,padding:'8px 2px',borderRadius:12,background:tab===id?T.accent:'transparent',border:'none',color:tab===id?'#fff':T.muted,fontSize:10,cursor:'pointer',fontFamily:"'Syne',sans-serif",fontWeight:tab===id?800:400,transition:'all .18s',whiteSpace:'nowrap'}},
+          React.createElement('div',{style:{fontSize:14,marginBottom:1}},icon),
+          label
+        ))
+      ),
+
+      // Tab content
+      tab==='today'&&React.createElement(TodayTab,{habits,log,today,onToggle:toggleHabit,onRemove:removeHabit,onAdd:addHabit,onEdit:editHabit,T}),
+      tab==='fast'&&React.createElement(FastTab,{T,showToast}),
+      tab==='workout'&&React.createElement(WorkoutTab,{log,setLog,today,T,showToast}),
+      tab==='stats'&&React.createElement(StatsTab,{habits,log,stats,T}),
+      tab==='badges'&&React.createElement(BadgesTab,{stats,T}),
+
+      React.createElement('p',{style:{textAlign:'center',fontSize:9,color:T.muted,marginTop:28,letterSpacing:3,textTransform:'uppercase'}},`✦ ${getGreeting()}, ${userName} — keep forging ✦`)
+    )
+  );
+}
+
+// ─── RENDER ───────────────────────────────────────────────────────────────────
+const root=ReactDOM.createRoot(document.getElementById('root'));
+root.render(React.createElement(App));
+</script>
+
+<!-- ── PWA: Service Worker + Install Prompt + Reminders ────────────────────── -->
+<script>
+(function(){
+'use strict';
+
+// ── 1. Register Service Worker ───────────────────────────────────────────────
+let swReg = null;
+if('serviceWorker' in navigator){
+  window.addEventListener('load', async ()=>{
+    try {
+      swReg = await navigator.serviceWorker.register('/sw.js');
+      console.log('[RitualX] SW registered:', swReg.scope);
+    } catch(e){
+      console.warn('[RitualX] SW registration failed:', e);
+    }
+  });
+}
+
+// ── 2. Install Prompt (Android Chrome "Add to Home Screen") ──────────────────
+let deferredPrompt = null;
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  // Show our custom install banner after 3 seconds
+  setTimeout(showInstallBanner, 3000);
+});
+
+window.addEventListener('appinstalled', () => {
+  hideBanner();
+  deferredPrompt = null;
+  console.log('[RitualX] App installed!');
+});
+
+function showInstallBanner(){
+  if(window.matchMedia('(display-mode: standalone)').matches) return; // already installed
+  if(document.getElementById('rx-install-banner')) return;
+
+  const banner = document.createElement('div');
+  banner.id = 'rx-install-banner';
+  banner.style.cssText = `
+    position:fixed;bottom:0;left:0;right:0;z-index:10000;
+    background:linear-gradient(135deg,#111128,#171730);
+    border-top:1px solid rgba(124,111,255,0.3);
+    padding:16px 20px;display:flex;align-items:center;gap:14px;
+    font-family:'Inter',sans-serif;animation:rxPop .4s ease;
+    box-shadow:0 -8px 40px rgba(0,0,0,.5);
+  `;
+  banner.innerHTML = `
+    <div style="font-size:36px;flex-shrink:0">🔥</div>
+    <div style="flex:1">
+      <div style="font-size:14px;font-weight:700;color:#f0eeff;font-family:'Syne',sans-serif;letter-spacing:-.3px;margin-bottom:2px">Install RitualX</div>
+      <div style="font-size:12px;color:#5a5a7a">Add to home screen — works offline, no App Store needed</div>
+    </div>
+    <button id="rx-install-btn" style="padding:10px 18px;border-radius:40px;background:linear-gradient(135deg,#7c6fff,#a78bfa);border:none;color:#fff;font-weight:700;font-size:13px;cursor:pointer;font-family:'Syne',sans-serif;white-space:nowrap;flex-shrink:0">Install</button>
+    <button id="rx-dismiss-btn" style="padding:10px;border-radius:50%;background:transparent;border:1px solid #2a2a4a;color:#5a5a7a;font-size:14px;cursor:pointer;flex-shrink:0;line-height:1">✕</button>
+  `;
+  document.body.appendChild(banner);
+
+  document.getElementById('rx-install-btn').addEventListener('click', async ()=>{
+    if(!deferredPrompt){ showIOSInstructions(); return; }
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if(outcome === 'accepted') hideBanner();
+    deferredPrompt = null;
+  });
+
+  document.getElementById('rx-dismiss-btn').addEventListener('click', ()=>{
+    hideBanner();
+    sessionStorage.setItem('rx-banner-dismissed','1');
+  });
+}
+
+function hideBanner(){
+  const b = document.getElementById('rx-install-banner');
+  if(b) b.remove();
+}
+
+// ── iOS Install Instructions ─────────────────────────────────────────────────
+function showIOSInstructions(){
+  const modal = document.createElement('div');
+  modal.style.cssText = `
+    position:fixed;inset:0;z-index:10001;background:rgba(0,0,0,.7);
+    display:flex;align-items:flex-end;justify-content:center;
+    font-family:'Inter',sans-serif;
+  `;
+  modal.innerHTML = `
+    <div style="background:#111128;border:1px solid #1e1e3f;border-radius:24px 24px 0 0;padding:32px 24px 48px;width:100%;max-width:520px;text-align:center">
+      <div style="font-size:40px;margin-bottom:14px">📱</div>
+      <div style="font-size:17px;font-weight:700;color:#f0eeff;font-family:'Syne',sans-serif;margin-bottom:8px">Install on iPhone/iPad</div>
+      <div style="font-size:13px;color:#5a5a7a;line-height:1.7;margin-bottom:24px">
+        1. Tap the <strong style="color:#f0eeff">Share</strong> button 
+        <span style="font-size:16px">⬆️</span> in Safari<br/>
+        2. Scroll down and tap <strong style="color:#7c6fff">"Add to Home Screen"</strong><br/>
+        3. Tap <strong style="color:#f0eeff">Add</strong> — done! 🎉
+      </div>
+      <button onclick="this.closest('div[style]').remove()" style="padding:12px 32px;border-radius:40px;background:linear-gradient(135deg,#7c6fff,#a78bfa);border:none;color:#fff;font-weight:700;font-size:14px;cursor:pointer;font-family:'Syne',sans-serif">Got it</button>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  modal.addEventListener('click', e=>{ if(e.target===modal) modal.remove(); });
+}
+
+// ── Show install banner for iOS Safari automatically ─────────────────────────
+function isIOS(){ return /iphone|ipad|ipod/i.test(navigator.userAgent); }
+function isInStandaloneMode(){ return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone; }
+
+if(isIOS() && !isInStandaloneMode() && !sessionStorage.getItem('rx-banner-dismissed')){
+  setTimeout(()=>{
+    if(document.getElementById('rx-install-banner')) return;
+    const banner = document.createElement('div');
+    banner.id = 'rx-install-banner';
+    banner.style.cssText = `
+      position:fixed;bottom:0;left:0;right:0;z-index:10000;
+      background:linear-gradient(135deg,#111128,#171730);
+      border-top:1px solid rgba(124,111,255,0.3);
+      padding:16px 20px;display:flex;align-items:center;gap:14px;
+      font-family:'Inter',sans-serif;box-shadow:0 -8px 40px rgba(0,0,0,.5);
+    `;
+    banner.innerHTML = `
+      <div style="font-size:32px;flex-shrink:0">🔥</div>
+      <div style="flex:1">
+        <div style="font-size:13px;font-weight:700;color:#f0eeff;font-family:'Syne',sans-serif;margin-bottom:2px">Install RitualX</div>
+        <div style="font-size:11px;color:#5a5a7a">Tap Share ⬆️ → Add to Home Screen</div>
+      </div>
+      <button id="rx-dismiss-btn" style="padding:8px;border-radius:50%;background:transparent;border:1px solid #2a2a4a;color:#5a5a7a;font-size:13px;cursor:pointer;line-height:1;flex-shrink:0">✕</button>
+    `;
+    document.body.appendChild(banner);
+    document.getElementById('rx-dismiss-btn').addEventListener('click',()=>{
+      hideBanner();
+      sessionStorage.setItem('rx-banner-dismissed','1');
+    });
+  }, 4000);
+}
+
+// ── 3. Scheduled Reminders ────────────────────────────────────────────────────
+// Checks every minute if any habit reminder is due
+const REMINDER_CHECK_INTERVAL = 60 * 1000; // 1 minute
+
+function parseHabitReminders(){
+  try {
+    const habits = JSON.parse(localStorage.getItem('rx-habits-v2') || '[]');
+    return habits.filter(h => h.reminderTime && h.reminderTime !== '');
+  } catch { return []; }
+}
+
+function checkReminders(){
+  // Only fire if notifications are granted
+  if(Notification.permission !== 'granted') return;
+  if(!swReg) return;
+
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2,'0');
+  const mm = String(now.getMinutes()).padStart(2,'0');
+  const currentTime = `${hh}:${mm}`;
+
+  const today = now.toISOString().split('T')[0];
+  const log = JSON.parse(localStorage.getItem('rx-log-v2') || '{}');
+  const todayLog = log[today] || {};
+
+  const habits = parseHabitReminders();
+  habits.forEach(h => {
+    if(h.reminderTime !== currentTime) return;
+    if(todayLog[h.id]) return; // already done today — skip reminder
+
+    // Fire notification via service worker
+    navigator.serviceWorker.ready.then(reg => {
+      reg.active && reg.active.postMessage({
+        type: 'TRIGGER_REMINDER',
+        title: `⏰ RitualX Reminder`,
+        body: `Time for: ${h.emoji} ${h.name} — keep your streak alive! 🔥`
+      });
+    });
+
+    // Fallback direct notification
+    try {
+      new Notification(`⏰ RitualX`, {
+        body: `Time for: ${h.emoji} ${h.name} — keep your streak alive! 🔥`,
+        icon: '/icon-192.png',
+        tag: `habit-${h.id}`,
+      });
+    } catch{}
+  });
+
+  // Daily summary at 9 PM
+  if(currentTime === '21:00'){
+    const totalHabits = habits.length;
+    const doneCount = Object.values(todayLog).filter(Boolean).length;
+    if(doneCount < totalHabits){
+      const remaining = totalHabits - doneCount;
+      try {
+        new Notification('🌙 RitualX Daily Check', {
+          body: `${doneCount}/${totalHabits} habits done. ${remaining} left — finish strong! 💪`,
+          tag: 'daily-summary',
+        });
+      } catch{}
+    }
+  }
+}
+
+// Start reminder interval
+setInterval(checkReminders, REMINDER_CHECK_INTERVAL);
+// Also check on app focus
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState === 'visible') checkReminders();
+});
+
+// ── 4. Offline indicator ──────────────────────────────────────────────────────
+function showOfflineBadge(){
+  let badge = document.getElementById('rx-offline');
+  if(!badge){
+    badge = document.createElement('div');
+    badge.id = 'rx-offline';
+    badge.style.cssText = `
+      position:fixed;top:12px;right:12px;z-index:9998;
+      background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.4);
+      color:#f87171;padding:5px 12px;border-radius:20px;
+      font-size:11px;font-family:'Inter',sans-serif;font-weight:600;
+      pointer-events:none;
+    `;
+    badge.textContent = '● Offline';
+    document.body.appendChild(badge);
+  }
+}
+function hideOfflineBadge(){
+  const b = document.getElementById('rx-offline');
+  if(b) b.remove();
+}
+window.addEventListener('offline', showOfflineBadge);
+window.addEventListener('online',  hideOfflineBadge);
+if(!navigator.onLine) showOfflineBadge();
+
+// ── 5. App update notification ────────────────────────────────────────────────
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.addEventListener('controllerchange', ()=>{
+    const toast = document.createElement('div');
+    toast.style.cssText = `
+      position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:9999;
+      background:linear-gradient(135deg,#7c6fff,#a78bfa);color:#fff;
+      padding:10px 22px;border-radius:40px;font-size:13px;
+      font-family:'Inter',sans-serif;font-weight:700;cursor:pointer;
+      box-shadow:0 8px 40px rgba(0,0,0,.4);white-space:nowrap;
+    `;
+    toast.textContent = '🔄 New version available — tap to update';
+    toast.addEventListener('click', ()=> window.location.reload());
+    document.body.appendChild(toast);
+    setTimeout(()=> toast.remove(), 8000);
+  });
+}
+
+console.log('%c🔥 RitualX PWA', 'font-size:20px;font-weight:bold;color:#7c6fff');
+console.log('%cBuild Rituals. Break Limits.', 'font-size:12px;color:#5a5a7a');
+
+})();
+</script>
+</body>
+</html>
